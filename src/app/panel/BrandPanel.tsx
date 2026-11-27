@@ -90,7 +90,7 @@ export default function BrandPanel() {
       </a>
       <h1>Panel de marcas</h1>
       <p className="note">Elige tu marca o crea una nueva para cargar promociones y ver cuánta gente las ve, las guarda y las canjea.</p>
-      <div className="brand-list">
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {brands.map((b) => (
           <button key={b.id} type="button" className="store" onClick={() => choose(b.id)}>
             <span className="store-ico" style={{ background: "#f26a1b" }}>
