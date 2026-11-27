@@ -7,7 +7,7 @@ import { errorMessage, pesos, pts } from "@/lib/format";
 import { supabase, type Promotion } from "@/lib/supabase";
 
 // Versión de prueba: el panel no pide registro. Se elige una marca y se gestionan sus promociones.
-type Brand = { id: string; name: string };
+type Brand = { id: string; name: string; promo_count?: number; top_product?: string | null; top_discount?: number | null; top_store?: string | null };
 type StoreOpt = { id: string; name: string; malls: { name: string } | null };
 type PanelPromo = Promotion & {
   m_notified: number;
@@ -60,7 +60,15 @@ export default function BrandPanel() {
   }, [db]);
 
   useEffect(() => {
-    setBrandId(readJSON<string | null>(BRAND_KEY, null));
+    // Desde la app del comprador se llega con ?marca=<id> para ver esa misma promo como marca
+    const fromApp = new URLSearchParams(window.location.search).get("marca");
+    if (fromApp) {
+      setBrandId(fromApp);
+      writeJSON(BRAND_KEY, fromApp);
+      window.history.replaceState(null, "", "/panel");
+    } else {
+      setBrandId(readJSON<string | null>(BRAND_KEY, null));
+    }
     loadBrands();
   }, [loadBrands]);
 
@@ -98,7 +106,13 @@ export default function BrandPanel() {
             </span>
             <span className="store-txt">
               <strong>{b.name}</strong>
+              {b.top_product && (
+                <small>
+                  {b.top_product} · {b.top_store}
+                </small>
+              )}
             </span>
+            {b.top_discount != null && <span className="pill">-{b.top_discount}%</span>}
           </button>
         ))}
       </div>
@@ -211,6 +225,9 @@ function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) 
           <button className="btn" type="button" onClick={() => setForm(emptyForm())}>
             Nueva promoción
           </button>
+          <a className="btn outline" href="/app">
+            Ver como comprador
+          </a>
           <button className="btn outline" type="button" onClick={onSwitch}>
             Cambiar de marca
           </button>
