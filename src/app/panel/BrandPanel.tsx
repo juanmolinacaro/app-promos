@@ -5,10 +5,11 @@ import { APP_NAME, CATEGORIES } from "@/lib/config";
 import { readJSON, writeJSON } from "@/lib/device";
 import { errorMessage, pesos, pts } from "@/lib/format";
 import { supabase, type Promotion } from "@/lib/supabase";
+import { Mascot } from "@/components/Mascot";
 
 // Versión de prueba: el panel no pide registro. Se elige una marca y se gestionan sus promociones.
 type Brand = { id: string; name: string; promo_count?: number; top_product?: string | null; top_discount?: number | null; top_store?: string | null };
-type StoreOpt = { id: string; name: string; malls: { name: string } | null };
+type StoreOpt = { id: string; name: string; color: string; malls: { name: string } | null };
 type PanelPromo = Promotion & {
   m_notified: number;
   m_viewed: number;
@@ -138,9 +139,10 @@ function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) 
   const [form, setForm] = useState<FormState | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [published, setPublished] = useState<FormState | null>(null);
 
   const load = useCallback(async () => {
-    const { data: st } = await db.from("stores").select("id,name,malls(name)").order("name");
+    const { data: st } = await db.from("stores").select("id,name,color,malls(name)").order("name");
     setStores((st ?? []) as unknown as StoreOpt[]);
     const { data, error } = await db.rpc("panel_promotions", { p_brand_id: brand.id });
     if (error) return setMsg(errorMessage(error));
@@ -186,7 +188,8 @@ function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) 
     });
     setBusy(false);
     if (error) return setMsg(errorMessage(error));
-    setMsg(form.id ? "Promoción actualizada." : "Promoción publicada. Ya la ven quienes estén en ese almacén.");
+    setMsg(form.id ? "Promoción actualizada. Así la ve el comprador:" : "Promoción publicada. Así la ve el comprador en ese almacén:");
+    setPublished(form);
     setForm(null);
     load();
   };
@@ -197,7 +200,9 @@ function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) 
     load();
   };
 
-  const edit = (p: PanelPromo) =>
+  const edit = (p: PanelPromo) => {
+    setPublished(null);
+    setMsg(null);
     setForm({
       id: p.id,
       store_id: p.store_id,
@@ -211,6 +216,7 @@ function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) 
       ends_at: p.ends_at.slice(0, 10),
       cost_per_view: String(p.cost_per_view),
     });
+  };
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
@@ -222,12 +228,9 @@ function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) 
           <h1>{brand.name}</h1>
         </div>
         <div className="actions">
-          <button className="btn" type="button" onClick={() => setForm(emptyForm())}>
+          <button className="btn" type="button" onClick={() => { setForm(emptyForm()); setPublished(null); setMsg(null); }}>
             Nueva promoción
           </button>
-          <a className="btn outline" href="/app">
-            Ver como comprador
-          </a>
           <button className="btn outline" type="button" onClick={onSwitch}>
             Cambiar de marca
           </button>
@@ -239,6 +242,7 @@ function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) 
           {msg}
         </p>
       )}
+      {published && !form && <ShopperPreview form={published} brand={brand.name} stores={stores} />}
 
       <section className="kpis" aria-label="Resumen">
         <div className="kpi"><strong>{totals.notified.toLocaleString("es-CO")}</strong><span>Avisos enviados</span></div>
@@ -315,6 +319,9 @@ function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) 
             <p className="note full">
               El 40% de lo que pagas por cada vista vuelve al comprador en puntos. El descuento se aplica en la caja del almacén.
             </p>
+            <div className="full">
+              <ShopperPreview form={form} brand={brand.name} stores={stores} />
+            </div>
             <div className="actions full">
               <button className="btn" type="submit" disabled={busy}>
                 {form.id ? "Guardar cambios" : "Publicar promoción"}
@@ -385,5 +392,43 @@ function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) 
         )}
       </section>
     </main>
+  );
+}
+
+// Vista previa: la promo tal como la ve el comprador en la app (lista y mensaje del vendedor virtual)
+function ShopperPreview({ form, brand, stores }: { form: FormState; brand: string; stores: StoreOpt[] }) {
+  const store = stores.find((s) => s.id === form.store_id);
+  const before = Number(form.price_before) || 0;
+  const now = Number(form.price_now) || 0;
+  const pct = before > 0 && now > 0 && now <= before ? Math.round((100 * (before - now)) / before) : 0;
+  const color = store?.color ?? "#d9480f";
+  return (
+    <div className="card" style={{ background: "var(--surface-2)", maxWidth: 420 }}>
+      <span className="label">Vista previa en la app del comprador</span>
+      <button type="button" className="store" tabIndex={-1} style={{ cursor: "default" }}>
+        <span className="store-ico" style={{ background: color }}>
+          {brand[0]}
+        </span>
+        <span className="store-txt">
+          <strong>{brand}</strong>
+          <small>
+            {form.product_name || "Nombre del producto"} · {store?.name ?? "Almacén"}
+          </small>
+        </span>
+        <span className="pill">-{pct}%</span>
+      </button>
+      <div className="avatar" style={{ marginTop: 6 }}>
+        <div className="avatar-stage" style={{ gridTemplateColumns: "56px minmax(0, 1fr)" }}>
+          <Mascot talking={false} size={56} />
+          <p className="bubble">
+            Hoy {(form.product_name || "este producto").toLowerCase()} de {brand} está con {pct}% de descuento. Antes {pesos(before)}, hoy {pesos(now)}.
+            {form.aisle ? ` Lo encuentras en ${form.aisle.toLowerCase()}.` : ""}
+          </p>
+        </div>
+      </div>
+      {form.adult_only || form.category === "Licores" ? (
+        <p className="note">Solo la verán personas que confirmaron ser mayores de 18 años.</p>
+      ) : null}
+    </div>
   );
 }

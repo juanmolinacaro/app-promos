@@ -80,14 +80,9 @@ export function AvatarCard({
       </div>
       <div className="avatar-meta">
         <span>{playing ? "Hablando · subtítulos activados" : "Presentación terminada"}</span>
-        <span style={{ display: "flex", gap: 6 }}>
-          <a className="ghost-btn" style={{ textDecoration: "none" }} href={`/panel?marca=${promo.brand_id}`}>
-            Ver como marca
-          </a>
-          <button className="ghost-btn" type="button" onClick={() => setRun((r) => r + 1)}>
-            ↻ Repetir
-          </button>
-        </span>
+        <button className="ghost-btn" type="button" onClick={() => setRun((r) => r + 1)}>
+          ↻ Repetir
+        </button>
       </div>
     </section>
   );

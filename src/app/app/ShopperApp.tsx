@@ -128,7 +128,7 @@ export default function ShopperApp() {
   const nearestMall = places.find((p) => p.kind === "mall") ?? null;
 
   // Almacenes y promos del centro comercial donde está la persona
-  const mallId = mall?.id ?? null;
+  const mallId = (mall ?? nearestMall)?.id ?? null;
   useEffect(() => {
     if (!mallId) return;
     const db = supabase();
@@ -362,6 +362,26 @@ export default function ShopperApp() {
               </section>
             )}
             {geoError && <p className="alert">{geoError}</p>}
+
+            {visible.length > 0 && (
+              <>
+                <span className="label">{mall ? "Marcas con promo aquí" : `Marcas con promo en ${nearestMall?.name ?? "centros comerciales aliados"}`}</span>
+                {visible.map((p) => (
+                  <button key={p.id} type="button" className="store" onClick={() => openStore(p.store_id, p.id)}>
+                    <span className="store-ico" style={{ background: p.stores?.color ?? "#d9480f" }}>
+                      {(p.brands?.name ?? p.product_name)[0]}
+                    </span>
+                    <span className="store-txt">
+                      <strong>{p.brands?.name ?? p.product_name}</strong>
+                      <small>
+                        {p.product_name} · {p.stores?.name}
+                      </small>
+                    </span>
+                    <span className="pill">-{p.discount_pct}%</span>
+                  </button>
+                ))}
+              </>
+            )}
 
             {mall ? (
               <>
