@@ -1,6 +1,6 @@
 // Ajustes generales. El nombre de la app y del avatar se cambian con variables de entorno.
-export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "AppPromos";
-export const AVATAR_NAME = process.env.NEXT_PUBLIC_AVATAR_NAME || "tu asesor";
+export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "Vitrinia";
+export const AVATAR_NAME = process.env.NEXT_PUBLIC_AVATAR_NAME || "Vitri";
 
 // Minutos que la persona debe permanecer en una zona antes de avisarle (evita avisar a quien va de paso).
 export const DWELL_SECONDS_MALL = 180;

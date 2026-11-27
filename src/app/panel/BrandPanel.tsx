@@ -1,21 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
 import { APP_NAME, CATEGORIES } from "@/lib/config";
+import { readJSON, writeJSON } from "@/lib/device";
 import { errorMessage, pesos, pts } from "@/lib/format";
 import { supabase, type Promotion } from "@/lib/supabase";
 
+// Versión de prueba: el panel no pide registro. Se elige una marca y se gestionan sus promociones.
 type Brand = { id: string; name: string };
 type StoreOpt = { id: string; name: string; malls: { name: string } | null };
-type Metric = {
-  promotion_id: string;
-  notified: number;
-  viewed: number;
-  saved: number;
-  redeemed: number;
-  redeemed_points: number;
-  cost: number;
+type PanelPromo = Promotion & {
+  m_notified: number;
+  m_viewed: number;
+  m_saved: number;
+  m_redeemed: number;
+  m_redeemed_points: number;
 };
 type FormState = {
   id: string | null;
@@ -31,12 +30,14 @@ type FormState = {
   cost_per_view: string;
 };
 
+const BRAND_KEY = "app-promos:panel-brand";
+
 const emptyForm = (): FormState => ({
   id: null,
   store_id: "",
   product_name: "",
   description: "",
-  category: CATEGORIES[0],
+  category: "",
   price_before: "",
   price_now: "",
   aisle: "",
@@ -47,155 +48,128 @@ const emptyForm = (): FormState => ({
 
 export default function BrandPanel() {
   const db = supabase();
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
+  const [brands, setBrands] = useState<Brand[] | null>(null);
+  const [brandId, setBrandId] = useState<string | null>(null);
+  const [newBrand, setNewBrand] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    db.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setReady(true);
-    });
-    const { data } = db.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+  const loadBrands = useCallback(async () => {
+    const { data, error } = await db.rpc("panel_brands");
+    if (error) return setMsg(errorMessage(error));
+    setBrands((data ?? []) as Brand[]);
   }, [db]);
 
-  if (!ready) return <p className="empty">Cargando…</p>;
-  if (!session) return <Login />;
-  return <Dashboard session={session} />;
-}
+  useEffect(() => {
+    setBrandId(readJSON<string | null>(BRAND_KEY, null));
+    loadBrands();
+  }, [loadBrands]);
 
-function Login() {
-  const db = supabase();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [mode, setMode] = useState<"in" | "up">("in");
-  const [msg, setMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
+  const choose = (id: string | null) => {
+    setBrandId(id);
+    writeJSON(BRAND_KEY, id);
     setMsg(null);
-    if (mode === "in") {
-      const { error } = await db.auth.signInWithPassword({ email, password });
-      if (error) setMsg(error.message === "Invalid login credentials" ? "Correo o contraseña incorrectos." : error.message);
-    } else {
-      const { data, error } = await db.auth.signUp({ email, password });
-      if (error) setMsg(error.message);
-      else if (!data.session) setMsg("Te enviamos un correo para confirmar la cuenta. Ábrelo y luego inicia sesión.");
-    }
-    setBusy(false);
   };
+
+  const createBrand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const { data, error } = await db.rpc("panel_create_brand", { p_name: newBrand });
+    if (error) return setMsg(errorMessage(error));
+    setNewBrand("");
+    await loadBrands();
+    choose(data as string);
+  };
+
+  if (!brands) return <p className="empty">Cargando…</p>;
+  const brand = brands.find((b) => b.id === brandId) ?? null;
+  if (brand) return <Dashboard brand={brand} onSwitch={() => choose(null)} />;
 
   return (
     <main className="auth">
       <a className="logo big" href="/">
         {APP_NAME}
       </a>
-      <h1>{mode === "in" ? "Panel de marcas" : "Crea la cuenta de tu marca"}</h1>
-      <p className="note">Carga tus promociones y mira cuánta gente las ve, las guarda y las canjea en el punto de venta.</p>
-      <form className="form" onSubmit={submit}>
+      <h1>Panel de marcas</h1>
+      <p className="note">Elige tu marca o crea una nueva para cargar promociones y ver cuánta gente las ve, las guarda y las canjea.</p>
+      <div className="brand-list">
+        {brands.map((b) => (
+          <button key={b.id} type="button" className="store" onClick={() => choose(b.id)}>
+            <span className="store-ico" style={{ background: "#f26a1b" }}>
+              {b.name[0]}
+            </span>
+            <span className="store-txt">
+              <strong>{b.name}</strong>
+            </span>
+          </button>
+        ))}
+      </div>
+      <form className="form" onSubmit={createBrand}>
         <label className="field full">
-          Correo
-          <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </label>
-        <label className="field full">
-          Contraseña
-          <input
-            id="password"
-            type="password"
-            required
-            minLength={8}
-            autoComplete={mode === "in" ? "current-password" : "new-password"}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          Crear una marca nueva
+          <input id="brand-name" required minLength={2} maxLength={80} placeholder="Nombre de la marca" value={newBrand} onChange={(e) => setNewBrand(e.target.value)} />
         </label>
         {msg && <p className="alert full">{msg}</p>}
-        <button className="btn full" type="submit" disabled={busy}>
-          {mode === "in" ? "Iniciar sesión" : "Crear cuenta"}
+        <button className="btn full" type="submit">
+          Crear y entrar
         </button>
       </form>
-      <button className="back" type="button" onClick={() => setMode(mode === "in" ? "up" : "in")}>
-        {mode === "in" ? "¿No tienes cuenta? Crear una" : "¿Ya tienes cuenta? Inicia sesión"}
-      </button>
+      <p className="note">Versión de prueba sin registro: cualquier persona con el enlace puede ver y editar estas marcas.</p>
     </main>
   );
 }
 
-function Dashboard({ session }: { session: Session }) {
+function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) {
   const db = supabase();
-  const [brand, setBrand] = useState<Brand | null | undefined>(undefined);
-  const [brandName, setBrandName] = useState("");
   const [stores, setStores] = useState<StoreOpt[]>([]);
-  const [promos, setPromos] = useState<Promotion[]>([]);
-  const [metrics, setMetrics] = useState<Record<string, Metric>>({});
+  const [promos, setPromos] = useState<PanelPromo[]>([]);
   const [form, setForm] = useState<FormState | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const { data: b, error } = await db.from("brands").select("id,name").eq("owner_id", session.user.id).maybeSingle();
-    if (error) return setMsg(errorMessage(error));
-    setBrand(b);
     const { data: st } = await db.from("stores").select("id,name,malls(name)").order("name");
     setStores((st ?? []) as unknown as StoreOpt[]);
-    if (!b) return;
-    const { data: pr } = await db
-      .from("promotions")
-      .select("*, stores(name,color)")
-      .eq("brand_id", b.id)
-      .order("created_at", { ascending: false });
-    setPromos((pr ?? []) as Promotion[]);
-    const { data: m } = await db.rpc("brand_metrics");
-    setMetrics(Object.fromEntries(((m ?? []) as Metric[]).map((x) => [x.promotion_id, x])));
-  }, [db, session.user.id]);
+    const { data, error } = await db.rpc("panel_promotions", { p_brand_id: brand.id });
+    if (error) return setMsg(errorMessage(error));
+    setPromos((data ?? []) as PanelPromo[]);
+  }, [db, brand.id]);
 
   useEffect(() => {
     load();
   }, [load]);
 
   const totals = useMemo(() => {
-    const ms = Object.values(metrics);
-    const sum = (k: keyof Metric) => ms.reduce((a, m) => a + (m[k] as number), 0);
+    const sum = (f: (p: PanelPromo) => number) => promos.reduce((a, p) => a + f(p), 0);
     return {
-      notified: sum("notified"),
-      viewed: sum("viewed"),
-      saved: sum("saved"),
-      redeemed: sum("redeemed"),
-      cost: sum("cost"),
-      redeemedPoints: sum("redeemed_points"),
+      notified: sum((p) => p.m_notified),
+      viewed: sum((p) => p.m_viewed),
+      saved: sum((p) => p.m_saved),
+      redeemed: sum((p) => p.m_redeemed),
+      cost: sum((p) => p.m_viewed * p.cost_per_view),
+      redeemedPoints: sum((p) => p.m_redeemed_points),
     };
-  }, [metrics]);
-
-  const createBrand = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const { error } = await db.from("brands").insert({ name: brandName.trim(), owner_id: session.user.id });
-    if (error) return setMsg(errorMessage(error));
-    load();
-  };
+  }, [promos]);
 
   const savePromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form || !brand) return;
+    if (!form) return;
     const before = Number(form.price_before);
     const now = Number(form.price_now);
     if (!(before > 0 && now > 0 && now <= before)) return setMsg("El precio con descuento debe ser mayor que cero y no puede superar el precio normal.");
     setBusy(true);
-    const row = {
-      brand_id: brand.id,
-      store_id: form.store_id,
-      product_name: form.product_name.trim(),
-      description: form.description.trim() || null,
-      category: form.category,
-      price_before: before,
-      price_now: now,
-      aisle: form.aisle.trim() || null,
-      adult_only: form.adult_only,
-      ends_at: new Date(form.ends_at + "T23:59:59-05:00").toISOString(),
-      cost_per_view: Number(form.cost_per_view),
-    };
-    const { error } = form.id ? await db.from("promotions").update(row).eq("id", form.id) : await db.from("promotions").insert(row);
+    const { error } = await db.rpc("panel_save_promotion", {
+      p_brand_id: brand.id,
+      p_id: form.id,
+      p_store_id: form.store_id,
+      p_product_name: form.product_name,
+      p_description: form.description,
+      p_category: form.category,
+      p_price_before: before,
+      p_price_now: now,
+      p_aisle: form.aisle,
+      p_adult_only: form.adult_only || form.category === "Licores",
+      p_ends_at: new Date(form.ends_at + "T23:59:59-05:00").toISOString(),
+      p_cost_per_view: Number(form.cost_per_view),
+    });
     setBusy(false);
     if (error) return setMsg(errorMessage(error));
     setMsg(form.id ? "Promoción actualizada." : "Promoción publicada. Ya la ven quienes estén en ese almacén.");
@@ -203,13 +177,13 @@ function Dashboard({ session }: { session: Session }) {
     load();
   };
 
-  const toggleActive = async (p: Promotion) => {
-    const { error } = await db.from("promotions").update({ active: !p.active }).eq("id", p.id);
+  const toggleActive = async (p: PanelPromo) => {
+    const { error } = await db.rpc("panel_set_active", { p_brand_id: brand.id, p_id: p.id, p_active: !p.active });
     if (error) return setMsg(errorMessage(error));
     load();
   };
 
-  const edit = (p: Promotion) =>
+  const edit = (p: PanelPromo) =>
     setForm({
       id: p.id,
       store_id: p.store_id,
@@ -224,26 +198,6 @@ function Dashboard({ session }: { session: Session }) {
       cost_per_view: String(p.cost_per_view),
     });
 
-  if (brand === undefined) return <p className="empty">Cargando…</p>;
-
-  if (brand === null)
-    return (
-      <main className="auth">
-        <h1>¿Cómo se llama tu marca?</h1>
-        <p className="note">Así la verán los compradores junto a cada promoción.</p>
-        <form className="form" onSubmit={createBrand}>
-          <label className="field full">
-            Nombre de la marca
-            <input id="brand-name" required minLength={2} maxLength={80} value={brandName} onChange={(e) => setBrandName(e.target.value)} />
-          </label>
-          {msg && <p className="alert full">{msg}</p>}
-          <button className="btn full" type="submit">
-            Continuar
-          </button>
-        </form>
-      </main>
-    );
-
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
   return (
@@ -257,8 +211,8 @@ function Dashboard({ session }: { session: Session }) {
           <button className="btn" type="button" onClick={() => setForm(emptyForm())}>
             Nueva promoción
           </button>
-          <button className="btn outline" type="button" onClick={() => db.auth.signOut()}>
-            Cerrar sesión
+          <button className="btn outline" type="button" onClick={onSwitch}>
+            Cambiar de marca
           </button>
         </div>
       </header>
@@ -304,7 +258,8 @@ function Dashboard({ session }: { session: Session }) {
             </label>
             <label className="field">
               Categoría
-              <select id="category" value={form.category} onChange={(e) => set("category", e.target.value)}>
+              <select id="category" required value={form.category} onChange={(e) => set("category", e.target.value)}>
+                <option value="">Elige una</option>
                 {CATEGORIES.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
@@ -331,7 +286,13 @@ function Dashboard({ session }: { session: Session }) {
               <input id="cpv" type="number" min={50} max={5000} required value={form.cost_per_view} onChange={(e) => set("cost_per_view", e.target.value)} />
             </label>
             <label className="check full">
-              <input id="adult" type="checkbox" checked={form.adult_only} onChange={(e) => set("adult_only", e.target.checked)} />
+              <input
+                id="adult"
+                type="checkbox"
+                checked={form.adult_only || form.category === "Licores"}
+                disabled={form.category === "Licores"}
+                onChange={(e) => set("adult_only", e.target.checked)}
+              />
               Solo para mayores de 18 años (obligatorio en licores)
             </label>
             <p className="note full">
@@ -372,7 +333,6 @@ function Dashboard({ session }: { session: Session }) {
               </thead>
               <tbody>
                 {promos.map((p) => {
-                  const m = metrics[p.id];
                   const live = p.active && new Date(p.ends_at) > new Date();
                   return (
                     <tr key={p.id}>
@@ -381,11 +341,11 @@ function Dashboard({ session }: { session: Session }) {
                       <td className="num">
                         {pesos(p.price_now)} (-{p.discount_pct}%)
                       </td>
-                      <td className="num">{m?.notified ?? 0}</td>
-                      <td className="num">{m?.viewed ?? 0}</td>
-                      <td className="num">{m?.saved ?? 0}</td>
-                      <td className="num">{m?.redeemed ?? 0}</td>
-                      <td className="num">{pesos(m?.cost ?? 0)}</td>
+                      <td className="num">{p.m_notified}</td>
+                      <td className="num">{p.m_viewed}</td>
+                      <td className="num">{p.m_saved}</td>
+                      <td className="num">{p.m_redeemed}</td>
+                      <td className="num">{pesos(p.m_viewed * p.cost_per_view)}</td>
                       <td>
                         <span className={"status " + (live ? "on" : "off")}>{live ? "Activa" : p.active ? "Vencida" : "Pausada"}</span>
                       </td>

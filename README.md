@@ -1,4 +1,4 @@
-# AppPromos (nombre provisional)
+# Vitrinia (nombre provisional)
 
 Promociones de marcas que llegan al celular del comprador cuando lleva unos minutos dentro de un centro comercial o almacén aliado. Los compradores ganan puntos (1 punto = $1) por ver promos y los canjean ahí mismo. Las marcas cargan sus promos y ven resultados en un panel.
 
@@ -10,7 +10,7 @@ Promociones de marcas que llegan al celular del comprador cuando lleva unos minu
   - Vendedor virtual con subtítulos que presenta la promo.
   - Puntos por ver promos, sugerencia de compra con puntos, canje con código para la caja.
   - Licores solo para quien confirma ser mayor de 18 años.
-- **`/panel`**: panel de marcas con inicio de sesión. Crear, editar y pausar promociones; métricas de avisos, vistas, guardados, canjes y costo.
+- **`/panel`**: panel de marcas (versión de prueba sin registro: se elige o crea una marca). Crear, editar y pausar promociones; métricas de avisos, vistas, guardados, canjes y costo.
 - **`supabase/migrations`**: tablas, seguridad por filas (RLS), funciones y datos de ejemplo de Medellín.
 
 ## Tecnología
