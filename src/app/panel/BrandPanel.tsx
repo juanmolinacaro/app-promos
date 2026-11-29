@@ -209,8 +209,8 @@ function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) 
       product_name: p.product_name,
       description: p.description ?? "",
       category: p.category,
-      price_before: String(p.price_before),
-      price_now: String(p.price_now),
+      price_before: p.price_before == null ? "" : String(p.price_before),
+      price_now: p.price_now == null ? "" : String(p.price_now),
       aisle: p.aisle ?? "",
       adult_only: p.adult_only,
       ends_at: p.ends_at.slice(0, 10),
@@ -363,7 +363,7 @@ function Dashboard({ brand, onSwitch }: { brand: Brand; onSwitch: () => void }) 
                       <td>{p.product_name}</td>
                       <td>{p.stores?.name}</td>
                       <td className="num">
-                        {pesos(p.price_now)} (-{p.discount_pct}%)
+                        {p.price_now == null ? p.deal_label : `${pesos(p.price_now)} (-${p.discount_pct}%)`}
                       </td>
                       <td className="num">{p.m_notified}</td>
                       <td className="num">{p.m_viewed}</td>

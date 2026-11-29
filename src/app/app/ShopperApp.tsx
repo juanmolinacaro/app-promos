@@ -142,6 +142,7 @@ export default function ShopperApp() {
         .from("promotions")
         .select("*, brands(name), stores(name,color)")
         .in("store_id", ids)
+        .not("price_now", "is", null)
         .order("discount_pct", { ascending: false });
       if (e2) return setError(errorMessage(e2));
       setPromos((pr ?? []) as Promotion[]);
@@ -156,6 +157,7 @@ export default function ShopperApp() {
       .from("promotions")
       .select("*, brands(name), stores(name,color)")
       .in("id", saved)
+      .not("price_now", "is", null)
       .then(({ data }) => setSavedPromos((data ?? []) as Promotion[]));
   }, [tab, saved]);
 

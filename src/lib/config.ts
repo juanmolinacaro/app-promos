@@ -28,6 +28,9 @@ export const CATEGORIES = [
   "Despensa",
   "Bebés",
   "Ropa",
+  "Calzado",
+  "Salud",
+  "Hogar",
   "Tecnología",
   "Comida",
 ] as const;

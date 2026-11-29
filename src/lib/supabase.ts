@@ -25,6 +25,8 @@ export type Promotion = {
   price_before: number;
   price_now: number;
   discount_pct: number;
+  // Promos de vitrina sin precio por producto ("Hasta 50%", "2x1"): solo se muestran en la app Android.
+  deal_label?: string | null;
   aisle: string | null;
   adult_only: boolean;
   starts_at: string;
