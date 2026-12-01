@@ -154,7 +154,8 @@ export function PromoScreen({ promo, deviceKey, points, saved, redeemedCode, adu
 function vitriLines(p: Promotion, brand: string): string[] {
   const deal = dealText(p);
   const lines = [`¡Hola! Soy ${AVATAR_NAME}. Te tengo una promo aquí cerca.`];
-  lines.push(`En ${p.stores?.name ?? brand}: ${p.product_name.toLowerCase()}, con ${deal.toLowerCase()}.`);
+  const dealPhrase = /^\d+%$/.test(deal) || /^-\d+%$/.test(deal) ? `${deal.replace("-", "")} de descuento` : deal.toLowerCase();
+  lines.push(`En ${p.stores?.name ?? brand}: ${p.product_name}, ${dealPhrase}.`);
   if (p.price_before != null && p.price_now != null) lines.push(`Antes ${pesos(p.price_before)}, hoy ${pesos(p.price_now)}.`);
   if (p.description) lines.push(p.description);
   lines.push(p.aisle ? `Lo encuentras en ${p.aisle.toLowerCase()}. ¡Aprovéchala!` : `Es válida hasta el ${shortDate(p.ends_at)}. ¡Aprovéchala!`);

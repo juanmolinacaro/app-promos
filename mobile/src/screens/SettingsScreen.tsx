@@ -49,7 +49,7 @@ export function SettingsScreen({ points, tracking, onToggleTracking, adultConfir
       <Label>Avisos automáticos</Label>
       <Card>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <Text style={[s.h2, { flex: 1 }]}>Avisarme cuando llegue a un centro comercial</Text>
+          <Text style={[s.h2, { flex: 1 }]}>Avisarme cuando llegue a un lugar aliado</Text>
           <Switch
             value={tracking}
             onValueChange={onToggleTracking}
@@ -59,7 +59,7 @@ export function SettingsScreen({ points, tracking, onToggleTracking, adultConfir
           />
         </View>
         <Text style={s.small}>
-          Usa la ubicación del celular cada minuto. El aviso llega después de {Math.round(DWELL_SECONDS / 60)} minutos dentro del centro comercial,
+          Usa la ubicación del celular cada minuto. El aviso llega después de {Math.round(DWELL_SECONDS / 60)} minutos dentro del lugar,
           máximo {MAX_NOTIFICATIONS_PER_DAY} al día. Mientras está activo verás un aviso fijo de Vitrinia en la barra de notificaciones: así Android
           deja que funcione con el celular bloqueado.
         </Text>

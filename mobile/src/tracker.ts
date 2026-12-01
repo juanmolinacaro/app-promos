@@ -98,7 +98,8 @@ export async function scheduleMallNotification(
   demo: boolean,
 ): Promise<{ state: NotifState; scheduled: boolean }> {
   if (!demo && (state.count >= MAX_NOTIFICATIONS_PER_DAY || state.notifiedMalls.includes(mall.id))) return { state, scheduled: false };
-  const promos = await getMallPromos(mall.id);
+  // El aviso nunca menciona promos solo para mayores de 18 (el celular puede ser de un menor).
+  const promos = (await getMallPromos(mall.id)).filter((p) => !p.adult_only);
   if (!promos.length) return { state, scheduled: false };
 
   const top = promos[0];
@@ -108,7 +109,7 @@ export async function scheduleMallNotification(
   const id = await Notifications.scheduleNotificationAsync({
     content: {
       title: `Vitri: hay ${promos.length} ${promos.length === 1 ? "promo" : "promos"} en ${mall.name}`,
-      body: `${brand}: ${dealText(top)} en ${top.product_name.toLowerCase()}.${more > 0 ? ` Y ${more} más cerca de ti.` : ""} Toca para verlas.`,
+      body: `${brand}: ${dealText(top)} en ${top.product_name}.${more > 0 ? ` Y ${more} más cerca de ti.` : ""} Toca para verlas.`,
       data: { mallId: mall.id, promoId: top.id },
       color: COLORS.orange,
     },
@@ -152,7 +153,7 @@ export async function startTracking(): Promise<StartResult> {
         distanceInterval: LOCATION_DISTANCE_M,
         foregroundService: {
           notificationTitle: "Vitrinia está atenta a las promos",
-          notificationBody: "Te avisamos cuando llegues a un centro comercial aliado.",
+          notificationBody: "Te avisamos cuando llegues a un centro comercial o supermercado aliado.",
           notificationColor: COLORS.orange,
           killServiceOnDestroy: false,
         },

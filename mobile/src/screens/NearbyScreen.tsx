@@ -69,7 +69,7 @@ export function NearbyScreen({ malls, mallId, onSelectMall, tracking, onStartTra
           <Mascot size={64} />
           <View style={{ flex: 1, gap: 8 }}>
             <Text style={s.h2}>Activa los avisos automáticos</Text>
-            <Text style={s.body}>Te aviso de las promos cuando llegues a un centro comercial aliado, aunque el celular esté bloqueado.</Text>
+            <Text style={s.body}>Te aviso de las promos cuando llegues a un centro comercial o supermercado aliado, aunque el celular esté bloqueado.</Text>
             <Button label="Activar avisos" onPress={onStartTracking} />
           </View>
         </Card>
@@ -78,12 +78,12 @@ export function NearbyScreen({ malls, mallId, onSelectMall, tracking, onStartTra
         <Card style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
           <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.green }} />
           <Text style={[s.body, { flex: 1 }]}>
-            Avisos automáticos activos. Cuando pases unos minutos en un centro comercial aliado, te llega la notificación.
+            Avisos automáticos activos. Cuando pases unos minutos en un lugar aliado, te llega la notificación.
           </Text>
         </Card>
       )}
 
-      <Label>Centros comerciales aliados</Label>
+      <Label>Lugares aliados</Label>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {ranked.map(({ m, d }) => {
           const active = m.id === mallId;
@@ -114,10 +114,10 @@ export function NearbyScreen({ malls, mallId, onSelectMall, tracking, onStartTra
           <Text style={s.h1}>{insideSelected ? `Estás en ${selected.name}` : selected.name}</Text>
           <Text style={s.small}>
             {insideSelected
-              ? "Estas son las promos de hoy en las tiendas de este centro comercial."
+              ? "Estas son las promos de hoy en este lugar."
               : selectedDist != null
                 ? `Estás a ${formatDistance(selectedDist)}. Mira las promos antes de llegar.`
-                : "Promos de hoy en las tiendas de este centro comercial."}
+                : "Promos de hoy en este lugar."}
           </Text>
         </View>
       )}

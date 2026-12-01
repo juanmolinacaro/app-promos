@@ -128,7 +128,7 @@ export default function App() {
   const askStartTracking = () => {
     Alert.alert(
       "Avisos automáticos",
-      "Te vamos a pedir dos permisos: ubicación (mientras usas la app) y notificaciones. Con eso Vitrinia detecta cuando llegas a un centro comercial aliado y te avisa de sus promos, incluso con el celular bloqueado.",
+      "Te vamos a pedir dos permisos: ubicación (mientras usas la app) y notificaciones. Con eso Vitrinia detecta cuando llegas a un centro comercial o supermercado aliado y te avisa de sus promos, incluso con el celular bloqueado.",
       [
         { text: "Ahora no", style: "cancel" },
         {
@@ -136,7 +136,7 @@ export default function App() {
           onPress: async () => {
             const r = await startTracking();
             setTracking(r.ok);
-            if (r.ok) showToast("¡Listo! Te avisaré cuando llegues a un centro comercial aliado.");
+            if (r.ok) showToast("¡Listo! Te avisaré cuando llegues a un lugar aliado.");
             else explainFailure(r);
           },
         },
