@@ -1,0 +1,28 @@
+# Mantiene despierta la base de datos de Supabase (el plan gratuito la pausa tras 7 días sin uso).
+# Todos los días hace una consulta mínima con la llave pública, la misma que usa la app.
+name: Mantener la base de datos activa
+
+on:
+  schedule:
+    - cron: "17 11 * * *" # todos los días, 6:17 a. m. hora de Colombia
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/mantener-base-activa.yml"]
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Consultar la base de datos
+        env:
+          SUPABASE_URL: https://myvzjotgqszntergtsov.supabase.co
+          SUPABASE_KEY: sb_publishable_uLdulr1qrePCwo7WIu2WJA_IggsC_kP
+        run: |
+          status=$(curl -s -o respuesta.json -w "%{http_code}" \
+            -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $SUPABASE_KEY" \
+            "$SUPABASE_URL/rest/v1/malls?select=id&limit=1")
+          echo "Respuesta: $status"
+          cat respuesta.json; echo
+          test "$status" = "200"
