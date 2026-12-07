@@ -1,5 +1,5 @@
 // "Cerca de ti": estado de la detección automática y las promos del centro comercial elegido.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import * as Location from "expo-location";
 import { dealText, distanceM, getMallPromos, shortDate, type Mall, type Promotion } from "../api";
@@ -9,6 +9,8 @@ import { Button, Card, Label, Pill, s } from "../ui";
 
 type Props = {
   malls: Mall[];
+  mallsError: boolean;
+  onRetry: () => void;
   mallId: string | null;
   onSelectMall: (id: string) => void;
   tracking: boolean;
@@ -17,7 +19,7 @@ type Props = {
   onOpenPromo: (p: Promotion) => void;
 };
 
-export function NearbyScreen({ malls, mallId, onSelectMall, tracking, onStartTracking, adultConfirmed, onOpenPromo }: Props) {
+export function NearbyScreen({ malls, mallsError, onRetry, mallId, onSelectMall, tracking, onStartTracking, adultConfirmed, onOpenPromo }: Props) {
   const [promos, setPromos] = useState<Promotion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [here, setHere] = useState<{ lat: number; lng: number } | null>(null);
@@ -34,16 +36,29 @@ export function NearbyScreen({ malls, mallId, onSelectMall, tracking, onStartTra
     })().catch(() => undefined);
   }, [tracking]);
 
+  // Lugares reales primero (del más cercano al más lejano) y al final los de ejemplo.
   const ranked = useMemo(() => {
-    if (!here) return malls.map((m) => ({ m, d: null as number | null }));
-    return malls
-      .map((m) => ({ m, d: distanceM(here.lat, here.lng, m.lat, m.lng) }))
-      .sort((a, b) => (a.d ?? 0) - (b.d ?? 0));
+    const withDist = malls.map((m) => ({ m, d: here ? distanceM(here.lat, here.lng, m.lat, m.lng) : (null as number | null) }));
+    return withDist.sort((a, b) => Number(a.m.is_demo) - Number(b.m.is_demo) || (a.d ?? 0) - (b.d ?? 0));
   }, [malls, here]);
 
-  // Si no hay uno elegido, se toma el más cercano.
+  // Si no hay uno elegido, se toma el más cercano que tenga promos vigentes.
+  const picking = useRef(false);
+  const currentMall = useRef(mallId);
+  currentMall.current = mallId;
   useEffect(() => {
-    if (!mallId && ranked.length) onSelectMall(ranked[0].m.id);
+    if (mallId || !ranked.length || picking.current) return;
+    picking.current = true;
+    (async () => {
+      for (const { m } of ranked) {
+        const list = await getMallPromos(m.id).catch(() => [] as Promotion[]);
+        if (currentMall.current) return; // la persona (o un aviso) ya eligió un lugar
+        if (list.length) return onSelectMall(m.id);
+      }
+      if (!currentMall.current) onSelectMall(ranked[0].m.id);
+    })().finally(() => {
+      picking.current = false;
+    });
   }, [mallId, ranked, onSelectMall]);
 
   const selected = malls.find((m) => m.id === mallId) ?? null;
@@ -84,6 +99,13 @@ export function NearbyScreen({ malls, mallId, onSelectMall, tracking, onStartTra
       )}
 
       <Label>Lugares aliados</Label>
+      {mallsError && !malls.length && (
+        <Card>
+          <Text style={s.body}>No pudimos conectarnos para cargar los lugares. Revisa tu internet.</Text>
+          <Button label="Reintentar" onPress={onRetry} />
+        </Card>
+      )}
+      {!mallsError && !malls.length && <ActivityIndicator color={COLORS.orange} />}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {ranked.map(({ m, d }) => {
           const active = m.id === mallId;
@@ -102,7 +124,10 @@ export function NearbyScreen({ malls, mallId, onSelectMall, tracking, onStartTra
                 borderColor: active ? COLORS.navy : COLORS.line,
               }}
             >
-              <Text style={{ color: active ? "#FFFFFF" : COLORS.navy, fontWeight: "700" }}>{m.name}</Text>
+              <Text style={{ color: active ? "#FFFFFF" : COLORS.navy, fontWeight: "700" }}>
+                {m.name}
+                {m.is_demo ? " (ejemplo)" : ""}
+              </Text>
               {d != null && <Text style={{ color: active ? "#C3CDD7" : COLORS.muted, fontSize: 12 }}>{formatDistance(d)}</Text>}
             </Pressable>
           );

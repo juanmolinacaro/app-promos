@@ -17,7 +17,7 @@ import {
   LOCATION_TASK,
   MAX_NOTIFICATIONS_PER_DAY,
 } from "./config";
-import { getMallCache, getNotifState, setMallCache, setNotifState, setTrackingWanted, type NotifState } from "./storage";
+import { getMallCache, getNotifState, setMallCache, setNotifState, setPendingOpen, setTrackingWanted, type NotifState } from "./storage";
 
 type LocationTaskData = { locations: Location.LocationObject[] };
 
@@ -69,6 +69,7 @@ export async function handlePosition(lat: number, lng: number) {
     // Salió: si el aviso todavía no había llegado, se cancela (iba de paso).
     if (state.scheduledId && state.scheduledFor && state.scheduledFor > now) {
       await Notifications.cancelScheduledNotificationAsync(state.scheduledId).catch(() => undefined);
+      await setPendingOpen(null);
       state = {
         ...state,
         count: Math.max(0, state.count - 1),
@@ -115,6 +116,7 @@ export async function scheduleMallNotification(
     },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: Math.max(1, delaySeconds), channelId: CHANNEL_ID },
   });
+  await setPendingOpen({ id, mallId: mall.id, promoId: top.id, fireAt: Date.now() + Math.max(1, delaySeconds) * 1000 });
   if (demo) return { state, scheduled: true };
   return {
     scheduled: true,
@@ -178,6 +180,7 @@ export async function stopTracking() {
   const state = await getNotifState();
   if (state.scheduledId && state.scheduledFor && state.scheduledFor > Date.now()) {
     await Notifications.cancelScheduledNotificationAsync(state.scheduledId).catch(() => undefined);
+    await setPendingOpen(null);
   }
   await setNotifState({ ...state, insideMallId: null, enteredAt: null, scheduledId: null, scheduledFor: null });
 }

@@ -9,7 +9,7 @@ import { MineScreen } from "./src/screens/MineScreen";
 import { NearbyScreen } from "./src/screens/NearbyScreen";
 import { PromoScreen } from "./src/screens/PromoScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
-import { getDeviceKey, getSaved, getTrackingWanted, setSaved as storeSaved } from "./src/storage";
+import { getDeviceKey, getPendingOpen, getSaved, getTrackingWanted, setPendingOpen, setSaved as storeSaved } from "./src/storage";
 import { isTracking, loadMalls, startTracking, stopTracking, type StartResult } from "./src/tracker";
 
 type Tab = "cerca" | "mis" | "ajustes";
@@ -19,6 +19,7 @@ export default function App() {
   const [shopper, setShopper] = useState<Shopper>({ points: 0, adult_confirmed: false, redemptions: [] });
   const [saved, setSaved] = useState<string[]>([]);
   const [malls, setMalls] = useState<Mall[]>([]);
+  const [mallsError, setMallsError] = useState(false);
   const [mallId, setMallId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("cerca");
   const [promo, setPromo] = useState<Promotion | null>(null);
@@ -40,6 +41,42 @@ export default function App() {
     }
   }, []);
 
+  // Centros comerciales y supermercados aliados (se reintenta al volver a la app si falló).
+  const reloadMalls = useCallback(async () => {
+    try {
+      const list = await loadMalls(true);
+      setMalls(list);
+      setMallsError(false);
+    } catch {
+      setMallsError(true);
+    }
+  }, []);
+
+  // Tocar la notificación abre la promo destacada de ese lugar.
+  const openFromNotification = useCallback(async (data: Record<string, unknown> | undefined) => {
+    const mId = typeof data?.mallId === "string" ? data.mallId : null;
+    const pId = typeof data?.promoId === "string" ? data.promoId : null;
+    await setPendingOpen(null);
+    if (mId) setMallId(mId);
+    setTab("cerca");
+    if (!pId) return;
+    const [p] = await getPromosById([pId]).catch(() => [] as Promotion[]);
+    if (p) setPromo(p);
+    const key = await getDeviceKey();
+    recordEvent(key, pId, "notified").catch(() => undefined);
+  }, []);
+
+  // Si el aviso ya llegó (hace menos de 30 minutos) y la persona abre la app, se muestra su promo.
+  // Funciona aunque Android no le entregue a la app el toque en la notificación.
+  const openPendingIfDue = useCallback(async () => {
+    const pending = await getPendingOpen();
+    if (!pending) return;
+    const now = Date.now();
+    if (now < pending.fireAt) return;
+    if (now - pending.fireAt > 30 * 60 * 1000) return setPendingOpen(null);
+    await openFromNotification({ mallId: pending.mallId, promoId: pending.promoId });
+  }, [openFromNotification]);
+
   // Arranque: llave anónima, puntos, centros comerciales y estado de la detección.
   useEffect(() => {
     (async () => {
@@ -47,41 +84,26 @@ export default function App() {
       setDeviceKey(key);
       setSaved(await getSaved());
       refreshShopper(key);
-      loadMalls(true)
-        .then(setMalls)
-        .catch(() => showToast("Sin conexión: no pudimos cargar los centros comerciales."));
+      reloadMalls();
+      openPendingIfDue();
       let on = await isTracking();
       // Si la persona la había activado y el servicio se detuvo (por ejemplo al reiniciar el celular), se vuelve a encender.
       if (!on && (await getTrackingWanted())) on = (await startTracking()).ok;
       setTracking(on);
     })();
-  }, [refreshShopper, showToast]);
+  }, [refreshShopper, reloadMalls, openPendingIfDue]);
 
-  // Al volver a la app se refrescan los puntos y el estado de la detección.
+  // Al volver a la app: puntos, detección, lugares (si fallaron) y el aviso que acaba de llegar.
   useEffect(() => {
     const sub = AppState.addEventListener("change", (st) => {
       if (st !== "active") return;
       isTracking().then(setTracking);
       if (deviceKey) refreshShopper(deviceKey);
+      if (!malls.length) reloadMalls();
+      openPendingIfDue();
     });
     return () => sub.remove();
-  }, [deviceKey, refreshShopper]);
-
-  // Tocar la notificación abre la promo destacada de ese centro comercial.
-  const openFromNotification = useCallback(
-    async (data: Record<string, unknown> | undefined) => {
-      const mId = typeof data?.mallId === "string" ? data.mallId : null;
-      const pId = typeof data?.promoId === "string" ? data.promoId : null;
-      if (mId) setMallId(mId);
-      setTab("cerca");
-      if (!pId) return;
-      const [p] = await getPromosById([pId]).catch(() => [] as Promotion[]);
-      if (p) setPromo(p);
-      const key = await getDeviceKey();
-      recordEvent(key, pId, "notified").catch(() => undefined);
-    },
-    [],
-  );
+  }, [deviceKey, refreshShopper, malls.length, reloadMalls, openPendingIfDue]);
 
   useEffect(() => {
     const last = Notifications.getLastNotificationResponse();
@@ -201,7 +223,9 @@ export default function App() {
             />
           ) : tab === "cerca" ? (
             <NearbyScreen
-              malls={malls.filter((m) => !m.is_demo)}
+              malls={malls}
+              mallsError={mallsError}
+              onRetry={reloadMalls}
               mallId={mallId}
               onSelectMall={setMallId}
               tracking={tracking}
@@ -219,6 +243,7 @@ export default function App() {
               adultConfirmed={shopper.adult_confirmed}
               onToggleAdult={toggleAdult}
               malls={malls}
+              onRetry={reloadMalls}
             />
           )}
         </View>

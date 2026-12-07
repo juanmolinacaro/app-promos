@@ -81,6 +81,12 @@ export async function getNotifState(): Promise<NotifState> {
 }
 export const setNotifState = (s: NotifState) => writeJSON(K.notif, s);
 
+// Último aviso programado: al abrir la app justo después, se muestra su promo
+// (así funciona aunque Android no le entregue a la app el toque en la notificación).
+export type PendingOpen = { id: string; mallId: string; promoId: string; fireAt: number };
+export const getPendingOpen = () => readJSON<PendingOpen | null>("vitrinia.pendingOpen", null);
+export const setPendingOpen = (p: PendingOpen | null) => writeJSON("vitrinia.pendingOpen", p);
+
 // La persona activó la detección automática (para volver a encenderla al abrir la app).
 export const getTrackingWanted = () => readJSON<boolean>(K.tracking, false);
 export const setTrackingWanted = (v: boolean) => writeJSON(K.tracking, v);

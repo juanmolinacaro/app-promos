@@ -12,9 +12,10 @@ type Props = {
   adultConfirmed: boolean;
   onToggleAdult: (on: boolean) => void;
   malls: Mall[];
+  onRetry: () => void;
 };
 
-export function SettingsScreen({ points, tracking, onToggleTracking, adultConfirmed, onToggleAdult, malls }: Props) {
+export function SettingsScreen({ points, tracking, onToggleTracking, adultConfirmed, onToggleAdult, malls, onRetry }: Props) {
   const missing = Math.max(0, WITHDRAW_MIN_POINTS - points);
 
   const demo = async (m: Mall) => {
@@ -68,6 +69,7 @@ export function SettingsScreen({ points, tracking, onToggleTracking, adultConfir
       <Label>Modo demo</Label>
       <Card>
         <Text style={s.body}>Para mostrar la app sin ir al centro comercial: simula que acabas de llegar y el aviso llega en {DEMO_DWELL_SECONDS} segundos.</Text>
+        {!malls.length && <Button label="Cargar los lugares (revisa tu internet)" kind="ghost" onPress={onRetry} />}
         {malls.map((m) => (
           <Button key={m.id} label={`Simular llegada a ${m.name}${m.is_demo ? " (ejemplo)" : ""}`} kind="ghost" onPress={() => demo(m)} />
         ))}

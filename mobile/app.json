@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vitrinia",
     "slug": "vitrinia",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "co.vitrinia.piloto",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#1E2A38",
         "foregroundImage": "./assets/android-icon-foreground.png",
