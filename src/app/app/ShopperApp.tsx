@@ -15,12 +15,14 @@ import {
 } from "@/lib/config";
 import { getDeviceKey, readJSON, writeJSON } from "@/lib/device";
 import { errorMessage, pesos, pts } from "@/lib/format";
-import { supabase, type Place, type Promotion, type Shopper } from "@/lib/supabase";
+import { dealText, supabase, type Place, type Promotion, type Shopper } from "@/lib/supabase";
 
 type Tab = "cerca" | "mis" | "ajustes";
 type Mode = "demo" | "real";
 type Store = { id: string; name: string; color: string; mall_id: string | null };
 type Banner = { title: string; body: string; storeId: string | null };
+// Enlace de simulación: /app?lugar=eafit muestra la app como si la persona estuviera en ese lugar.
+type Forced = { id: string; name: string; lat: number; lng: number };
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -30,6 +32,7 @@ export default function ShopperApp() {
   const [tab, setTab] = useState<Tab>("cerca");
   const [mode, setMode] = useState<Mode>("demo");
   const [demoSpot, setDemoSpot] = useState<string>("fuera");
+  const [forced, setForced] = useState<Forced | null>(null);
   const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [places, setPlaces] = useState<Place[]>([]);
@@ -58,6 +61,16 @@ export default function ShopperApp() {
     setSaved(readJSON<string[]>("app-promos:saved", []));
     setCats(readJSON<string[]>("app-promos:cats", [...CATEGORIES]));
     setMode(readJSON<Mode>("app-promos:mode", "demo"));
+    const lugar = new URLSearchParams(window.location.search).get("lugar")?.trim();
+    if (lugar) {
+      const q = supabase().from("malls").select("id,name,lat,lng").limit(1);
+      const byId = /^[0-9a-f-]{36}$/i.test(lugar);
+      (byId ? q.eq("id", lugar) : q.ilike("name", `%${lugar.replace(/[%_,()]/g, "")}%`)).then(({ data }) => {
+        const m = (data ?? [])[0] as Forced | undefined;
+        if (m) setForced(m);
+        else setError("No encontramos ese lugar de simulación.");
+      });
+    }
     supabase()
       .rpc("get_shopper", { p_device_key: key })
       .then(({ data, error }) => {
@@ -81,6 +94,11 @@ export default function ShopperApp() {
 
   // Ubicación: modo demo o GPS real del navegador
   useEffect(() => {
+    if (forced) {
+      setPosition({ lat: forced.lat, lng: forced.lng });
+      setGeoError(null);
+      return;
+    }
     writeJSON("app-promos:mode", mode);
     if (mode === "demo") {
       const spot = DEMO_SPOTS.find((s) => s.id === demoSpot) ?? DEMO_SPOTS[0];
@@ -106,14 +124,14 @@ export default function ShopperApp() {
       { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(id);
-  }, [mode, demoSpot]);
+  }, [mode, demoSpot, forced]);
 
   // Lugares cercanos (se consulta al moverse más de 15 m o cada 20 s)
   useEffect(() => {
     if (!position) return;
     const last = lastQuery.current;
     const moved = last ? Math.hypot((position.lat - last.lat) * 111000, (position.lng - last.lng) * 111000) : Infinity;
-    if (mode === "real" && last && moved < 15 && Date.now() - last.t < 20000) return;
+    if (mode === "real" && !forced && last && moved < 15 && Date.now() - last.t < 20000) return;
     lastQuery.current = { ...position, t: Date.now() };
     supabase()
       .rpc("places_near", { p_lat: position.lat, p_lng: position.lng, p_max_m: 3000 })
@@ -121,10 +139,13 @@ export default function ShopperApp() {
         if (error) setError(errorMessage(error));
         else setPlaces((data ?? []) as Place[]);
       });
-  }, [position, mode]);
+  }, [position, mode, forced]);
 
   const mall = places.find((p) => p.kind === "mall" && p.inside) ?? null;
-  const storeHere = places.filter((p) => p.kind === "store" && p.inside).sort((a, b) => a.distance_m - b.distance_m)[0] ?? null;
+  // En la simulación de un lugar no se elige una tienda puntual: se muestran todas las del lugar.
+  const storeHere = forced
+    ? null
+    : (places.filter((p) => p.kind === "store" && p.inside).sort((a, b) => a.distance_m - b.distance_m)[0] ?? null);
   const nearestMall = places.find((p) => p.kind === "mall") ?? null;
 
   // Almacenes y promos del centro comercial donde está la persona
@@ -142,7 +163,6 @@ export default function ShopperApp() {
         .from("promotions")
         .select("*, brands(name), stores(name,color)")
         .in("store_id", ids)
-        .not("price_now", "is", null)
         .order("discount_pct", { ascending: false });
       if (e2) return setError(errorMessage(e2));
       setPromos((pr ?? []) as Promotion[]);
@@ -157,14 +177,18 @@ export default function ShopperApp() {
       .from("promotions")
       .select("*, brands(name), stores(name,color)")
       .in("id", saved)
-      .not("price_now", "is", null)
       .then(({ data }) => setSavedPromos((data ?? []) as Promotion[]));
   }, [tab, saved]);
 
   const adult = shopper?.adult_confirmed ?? false;
   const visible = useMemo(
-    () => promos.filter((p) => cats.includes(p.category) && (!p.adult_only || adult)),
-    [promos, cats, adult],
+    () =>
+      promos.filter(
+        (p) =>
+          (forced || cats.includes(p.category) || !(CATEGORIES as readonly string[]).includes(p.category)) &&
+          (!p.adult_only || adult),
+      ),
+    [promos, cats, adult, forced],
   );
   const redeemedIds = new Set((shopper?.redemptions ?? []).map((r) => r.promotion_id));
   const promosOf = (storeId: string) => visible.filter((p) => p.store_id === storeId);
@@ -212,7 +236,7 @@ export default function ShopperApp() {
     for (const k of active) zoneSince.current[k] ??= Date.now();
 
     const elapsed = (id: string) => (now - (zoneSince.current[id] ?? now)) / 1000;
-    const need = (real: number) => (mode === "demo" ? DEMO_DWELL_SECONDS : real);
+    const need = (real: number) => (mode === "demo" || forced ? DEMO_DWELL_SECONDS : real);
 
     if (mall && elapsed(mall.id) >= need(DWELL_SECONDS_MALL) && !storeHere) {
       const n = visible.length;
@@ -226,7 +250,7 @@ export default function ShopperApp() {
           "store:" + storeHere.id,
           {
             title: `${AVATAR_NAME[0].toUpperCase() + AVATAR_NAME.slice(1)} tiene una oferta para ti en ${storeHere.name}`,
-            body: `${top.brands?.name ?? top.product_name} con ${top.discount_pct}% hoy. Toca para verla.`,
+            body: `${top.brands?.name ?? top.product_name}: ${dealText(top)} hoy. Toca para verla.`,
             storeId: storeHere.id,
           },
           top.id,
@@ -283,7 +307,9 @@ export default function ShopperApp() {
   // Sugerencia de compra con puntos en el almacén abierto
   const suggestion = useMemo(() => {
     if (!openStoreId || points <= 0) return null;
-    const list = visible.filter((p) => p.store_id === openStoreId && !redeemedIds.has(p.id));
+    const list = visible.filter(
+      (p): p is Promotion & { price_now: number } => p.store_id === openStoreId && !redeemedIds.has(p.id) && p.price_now != null,
+    );
     const free = list.filter((p) => p.price_now <= points).sort((a, b) => b.price_now - a.price_now);
     if (free.length) return { promo: free[0], free: true };
     const cheapest = [...list].sort((a, b) => a.price_now - b.price_now)[0];
@@ -336,7 +362,7 @@ export default function ShopperApp() {
                 <h2>{storeHere ? `Estás en ${storeHere.name}` : mall ? mall.name : "Sin zona activa"}</h2>
                 <p>
                   {mall
-                    ? `${visible.length} promos hoy en este centro comercial`
+                    ? `${visible.length} promos hoy en este lugar`
                     : nearestMall
                       ? `El centro comercial aliado más cercano está a ${nearestMall.distance_m.toLocaleString("es-CO")} m`
                       : "Te avisamos cuando estés en un lugar aliado."}
@@ -344,7 +370,16 @@ export default function ShopperApp() {
               </div>
             </section>
 
-            {mode === "demo" && (
+            {forced && (
+              <section className="card">
+                <span className="label">Simulación · {forced.name}</span>
+                <p className="note">
+                  Así ve la app un estudiante que llega a este lugar. El aviso de {AVATAR_NAME} aparece arriba a los {DEMO_DWELL_SECONDS} segundos.
+                  Las promos de este lugar son ejemplos para la demostración.
+                </p>
+              </section>
+            )}
+            {mode === "demo" && !forced && (
               <section className="card">
                 <span className="label">Modo demo · simula dónde estás</span>
                 <div className="chips wrap">
@@ -379,7 +414,7 @@ export default function ShopperApp() {
                         {p.product_name} · {p.stores?.name}
                       </small>
                     </span>
-                    <span className="pill">-{p.discount_pct}%</span>
+                    <span className="pill">{dealText(p)}</span>
                   </button>
                 ))}
               </>
@@ -403,7 +438,7 @@ export default function ShopperApp() {
                           {storeHere?.id === s.id ? " · estás aquí" : ""}
                         </small>
                       </span>
-                      <span className="pill">Hasta {Math.max(...list.map((p) => p.discount_pct))}%</span>
+                      <span className="pill">{bestDeal(list)}</span>
                     </button>
                   ))}
               </>
@@ -603,10 +638,22 @@ function PromoRow({ promo, action, showStore }: { promo: Promotion; action?: Rea
           {showStore && promo.stores ? " · " + promo.stores.name : ""}
         </small>
         <span className="price">
-          <s>{pesos(promo.price_before)}</s> <b>{pesos(promo.price_now)}</b> <span className="pill soft">-{promo.discount_pct}%</span>
+          {promo.price_before != null && promo.price_now != null ? (
+            <>
+              <s>{pesos(promo.price_before)}</s> <b>{pesos(promo.price_now)}</b>{" "}
+            </>
+          ) : null}
+          <span className="pill soft">{dealText(promo)}</span>
         </span>
       </div>
       {action}
     </div>
   );
+}
+
+// Mejor oferta de un almacén para mostrar en la lista: "Hasta 30%" o la etiqueta de la promo.
+function bestDeal(list: Promotion[]): string {
+  const pcts = list.map((p) => p.discount_pct).filter((n): n is number => n != null);
+  if (list.length === 1) return dealText(list[0]);
+  return pcts.length ? `Hasta ${Math.max(...pcts)}%` : dealText(list[0]);
 }

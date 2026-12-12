@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Mascot } from "./Mascot";
 import { APP_NAME, AVATAR_NAME } from "@/lib/config";
 import { pesos, pts } from "@/lib/format";
-import type { Promotion } from "@/lib/supabase";
+import { dealText, type Promotion } from "@/lib/supabase";
 
 const LINE_MS = 2200;
 
@@ -23,11 +23,23 @@ export function AvatarCard({
 }) {
   const lines = useMemo(() => {
     const brand = promo.brands?.name ?? "";
+    const hello = `¡Hola! Soy ${AVATAR_NAME}, de ${APP_NAME}. Tengo algo para ti aquí en ${storeName}.`;
+    const where = promo.aisle ? " Lo encuentras en " + promo.aisle.toLowerCase() + "." : "";
+    if (promo.price_before == null || promo.price_now == null) {
+      const deal = dealText(promo);
+      const phrase = /^-?\d+%$/.test(deal) ? `${deal.replace("-", "")} de descuento` : deal.toLowerCase();
+      return [
+        hello,
+        `Hoy ${promo.product_name}${brand && brand !== storeName ? " de " + brand : ""}: ${phrase}.${where}`,
+        ...(promo.description ? [promo.description] : []),
+        "El descuento se aplica directo en la caja. ¡Aprovéchalo!",
+      ];
+    }
     const missing = promo.price_now - points;
     return [
-      `¡Hola! Soy ${AVATAR_NAME}, de ${APP_NAME}. Tengo algo para ti aquí en ${storeName}.`,
+      hello,
       `Hoy ${promo.product_name.toLowerCase()}${brand ? " de " + brand : ""} está con ${promo.discount_pct}% de descuento.`,
-      `Antes ${pesos(promo.price_before)}, hoy ${pesos(promo.price_now)}.${promo.aisle ? " Lo encuentras en " + promo.aisle.toLowerCase() + "." : ""}`,
+      `Antes ${pesos(promo.price_before)}, hoy ${pesos(promo.price_now)}.${where}`,
       missing <= 0
         ? "¡Y con tus puntos te lo llevas gratis!"
         : points > 0
@@ -69,11 +81,11 @@ export function AvatarCard({
         <div>
           <strong>{promo.product_name}</strong>
           <span>
-            Hoy {pesos(promo.price_now)}
+            {promo.price_now != null ? `Hoy ${pesos(promo.price_now)}` : storeName}
             {promo.aisle ? " · " + promo.aisle : ""}
           </span>
         </div>
-        <span className="pill">-{promo.discount_pct}%</span>
+        <span className="pill">{dealText(promo)}</span>
       </div>
       <div className="avatar-bar">
         <i style={{ width: `${((i + 1) / lines.length) * 100}%` }} />

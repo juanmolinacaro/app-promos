@@ -22,10 +22,10 @@ export type Promotion = {
   product_name: string;
   description: string | null;
   category: string;
-  price_before: number;
-  price_now: number;
-  discount_pct: number;
-  // Promos de vitrina sin precio por producto ("Hasta 50%", "2x1"): solo se muestran en la app Android.
+  // Promos de vitrina sin precio por producto ("Hasta 50%", "2x1") traen deal_label y no traen precios.
+  price_before: number | null;
+  price_now: number | null;
+  discount_pct: number | null;
   deal_label?: string | null;
   aisle: string | null;
   adult_only: boolean;
@@ -36,6 +36,13 @@ export type Promotion = {
   brands?: { name: string } | null;
   stores?: { name: string; color: string } | null;
 };
+
+// Texto corto de la oferta: "Hasta 50%", "2x1" o "-30%".
+export function dealText(p: Pick<Promotion, "deal_label" | "discount_pct">): string {
+  if (p.deal_label) return p.deal_label;
+  if (p.discount_pct != null) return `-${p.discount_pct}%`;
+  return "Promo";
+}
 
 export type Place = {
   kind: "mall" | "store";

@@ -33,4 +33,5 @@ export const CATEGORIES = [
   "Hogar",
   "Tecnología",
   "Comida",
+  "Libros",
 ] as const;
